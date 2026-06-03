@@ -2,8 +2,12 @@ import pandas as pd
 import random
 import os
 import re
+import sys
+
+sys.stdout.reconfigure(encoding='utf-8')
 
 INPUT_CSV = 'data/raw/output.csv'
+OUTPUT_CSV = 'data/augmented/augmented.csv'
 TRAIN_CSV = 'data/augmented/train.csv'
 VAL_CSV = 'data/augmented/val.csv'
 
@@ -138,12 +142,21 @@ def main():
         print(f"Không tìm thấy file: {INPUT_CSV}")
         return
 
-    df = pd.read_csv(INPUT_CSV, sep=';', encoding='utf-8-sig')
-    # Xử lý header linh hoạt
-    if df.columns[0].strip().lower() in ['chương', 'topic', 'chủ đề']:
+    # Tự động phát hiện separator (dấu phẩy ',' hoặc chấm phẩy ';')
+    with open(INPUT_CSV, 'r', encoding='utf-8-sig') as f:
+        first_line = f.readline()
+    sep = ';' if first_line.count(';') >= 2 else ','
+    print(f"  Đọc CSV với separator: '{sep}'")
+    
+    df = pd.read_csv(INPUT_CSV, sep=sep, encoding='utf-8-sig')
+    
+    # Đổi tên cột về chuẩn nếu cần
+    if len(df.columns) == 3:
         df.columns = ['topic', 'question', 'answer']
     else:
-        df.columns = ['topic', 'question', 'answer']
+        print(f"❌ Lỗi: File CSV có {len(df.columns)} cột, cần đúng 3 cột (topic, question, answer)")
+        print(f"   Separator dùng: '{sep}' | Các cột hiện tại: {list(df.columns)}")
+        return
     
     df = df.dropna(subset=['question', 'answer'])
 

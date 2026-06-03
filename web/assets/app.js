@@ -112,10 +112,6 @@ async function sendMessage() {
         addMessage('bot', data.response, {
             tokens: data.tokens_generated,
             time: data.inference_time_ms,
-            source_layer: data.source_layer,
-            source_method: data.source_method,
-            confidence: data.confidence,
-            matched_question: data.matched_question,
         });
     } catch (err) {
         typingIndicator.classList.remove('active');
@@ -141,20 +137,9 @@ function addMessage(role, content, meta = null, isError = false) {
 
     let metaHTML = '';
     if (meta && role === 'bot') {
-        // Tạo badge hiển thị Layer nguồn gốc
-        let layerBadge = `<span class="meta-badge layer-badge layer-3">🧬 Transformer AI</span>`;
-
-        // Badge độ tin cậy (chỉ hiện cho Layer 1 & 2)
-        let confidenceBadge = '';
-        if (meta.confidence != null) {
-            const pct = Math.round(meta.confidence * 100);
-            confidenceBadge = `<span class="meta-badge">🎯 ${pct}%</span>`;
-        }
-
         metaHTML = `
             <div class="message-meta">
-                ${layerBadge}
-                ${confidenceBadge}
+                <span class="meta-badge layer-badge layer-3">🧬 Transformer</span>
                 <span class="meta-badge">⚡ ${meta.time}ms</span>
                 <span class="meta-badge">📝 ${meta.tokens} tokens</span>
                 <button class="copy-btn" onclick="copyText(this)" title="Sao chép">📋</button>

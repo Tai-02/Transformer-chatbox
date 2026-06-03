@@ -1,99 +1,128 @@
-# 🤖 Transformer Chatbot - Toán Rời Rạc
-*(Mô hình Generative AI dựa trên Transformer)*
+# 🤖 Transformer Chatbot – Toán Rời Rạc
 
-Dự án xây dựng một AI Chatbot giải đáp câu hỏi môn Toán rời rạc. Bot sử dụng kiến trúc **Transformer (Decoder-only)** tự huấn luyện từ con số 0 để tiếp nhận câu hỏi và tự động sinh ra (generate) câu trả lời dựa trên lượng tri thức đã học được.
-
----
-
-## 🧠 Kiến Trúc Hệ Thống (Pure Transformer)
-Trưởng nhóm quyết định loại bỏ hoàn toàn hệ thống truy xuất (RAG - Lớp 1 & 2) để sử dụng **100% sức mạnh của mạng Nơ-ron Transformer**.
-
-- 🧬 **Transformer AI (Suy luận sáng tạo):** Mạng Nơ-ron Transformer sẽ tự động phân tích ngữ cảnh câu hỏi và tiến hành quá trình Decoding để tự múa bút sáng tác câu trả lời cho bất kỳ vấn đề nào về Toán rời rạc.
-- 🛡️ **Lớp 0 (Chit-Chat Filter):** Kỹ năng giao tiếp cơ bản (chào hỏi, cảm ơn).
+Chatbot AI tự huấn luyện từ đầu, chuyên giải đáp câu hỏi môn **Toán Rời Rạc**. Mô hình sử dụng kiến trúc **Transformer Decoder-only** được xây dựng bằng PyTorch thuần.
 
 ---
 
 ## 📂 Cấu trúc thư mục
 
----
-
-## 📂 Cấu trúc thư mục
-```text
-Transformer/
+```
+Transformer-chatbox/
 ├── data/
-│   ├── raw/           <-- Chứa 'output.csv' (Dữ liệu gốc)
-│   ├── augmented/     <-- Dữ liệu sau khi tăng cường (Tự động)
-│   └── processed/     <-- Dữ liệu đã Tokenize (Tự động)
-├── models/            <-- Lưu trữ model tốt nhất ('model.pt')
-├── logs/              <-- Nhật ký quá trình huấn luyện
-├── src/               <-- Mã nguồn cốt lõi
-│   ├── model.py       │   - Định nghĩa kiến trúc Transformer
-│   ├── preprocess.py  │   - Tiền xử lý văn bản
-│   ├── train_gpu.py   │   - Huấn luyện trên GPU (Khuyên dùng)
-│   └── train.py       │   - Huấn luyện trên CPU
-└── chat.py            <-- Giao diện trò chuyện với Bot
+│   ├── raw/               ← output.csv (dữ liệu gốc)
+│   ├── augmented/         ← augmented.csv (tự tạo)
+│   └── processed/         ← data.pkl, vocab.pkl (tự tạo)
+├── models/
+│   ├── all/               ← model_small.pt, model_medium.pt, model_large.pt
+│   └── best/              ← model.pt (model tốt nhất, dùng cho Web)
+├── logs/                  ← log training, biểu đồ
+├── src/
+│   ├── model.py           ← Kiến trúc Transformer
+│   ├── augment_data.py    ← Tăng cường dữ liệu
+│   ├── preprocess.py      ← Tokenize & tạo vocab
+│   ├── train_gpu.py       ← Huấn luyện trên GPU
+│   ├── train.py           ← Huấn luyện trên CPU
+│   └── plot_history.py    ← Vẽ biểu đồ loss/accuracy
+├── web/                   ← Giao diện web (phục vụ bởi api.py)
+├── api.py                 ← Backend FastAPI
+├── chat.py                ← Chat trực tiếp qua terminal
+└── requirements.txt
 ```
 
 ---
 
-## 🛠 Hướng dẫn sử dụng
+## ⚙️ Thông số các mô hình
 
-### 1. Cài đặt môi trường
-Đảm bảo bạn đã có Python 3.8+. Cài đặt các thư viện phụ thuộc:
+| Cấu hình | D_Model | Layers | Heads | Batch | Epochs | LR   |
+|:---------|:-------:|:------:|:-----:|:-----:|:------:|:----:|
+| small    | 256     | 4      | 8     | 64    | 200    | 5e-4 |
+| medium   | 512     | 6      | 8     | 32    | 300    | 3e-4 |
+| large    | 768     | 12     | 12    | 8     | 500    | 1e-4 |
+
+Model **large** yêu cầu ~4GB VRAM. Nếu OOM, giảm `BATCH_SIZE` xuống `4` trong `MODEL_CONFIGS["large"]`.
+
+---
+
+## 🛠 Hướng dẫn cài đặt & chạy
+
+### Bước 1 – Cài PyTorch có GPU
+
+Kiểm tra CUDA version:
+```powershell
+nvidia-smi
+```
+
+Cài PyTorch (chọn đúng CUDA version của máy):
+
+```powershell
+# CUDA 12.4 / 12.5
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124
+
+# CUDA 12.1
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+
+# CUDA 11.8
+pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+
+# CPU only
+pip install torch torchvision torchaudio
+```
+
+Kiểm tra PyTorch nhận GPU:
+```powershell
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+```
+
+### Bước 2 – Cài thư viện còn lại
+
 ```powershell
 pip install -r requirements.txt
 ```
 
-### 2. Chuẩn bị dữ liệu
-1. **Tải dữ liệu thô**: 
-   Tải file dữ liệu mẫu tại đây: [Google Drive - Dữ liệu mẫu](https://drive.google.com/drive/folders/17U5mYwNusa2OKSnUFA4fyNiI6aPK1_vd?usp=sharing)
-   Sau đó, copy file vào đường dẫn: `data/raw/output.csv`.
-   *(Lưu ý: Định dạng CSV sử dụng dấu chấm phẩy `;` làm dấu phân cách)*
+### Bước 3 – Chuẩn bị dữ liệu
 
-2. **Tăng cường dữ liệu**:
-   ```powershell
-   python src/augment_data.py
-   ```
-3. **Tiền xử lý và Tokenize**:
-   ```powershell
-   python src/preprocess.py
-   ```
+Tải file dữ liệu: [Google Drive](https://drive.google.com/drive/folders/17U5mYwNusa2OKSnUFA4fyNiI6aPK1_vd?usp=sharing)  
+Đặt vào: `data/raw/output.csv`  
+*(Định dạng: `topic,question,answer` hoặc phân cách bằng `;`)*
 
-### 3. Huấn luyện mô hình (Training)
-Tùy chọn phương thức phù hợp với phần cứng của bạn:
+```powershell
+python src/augment_data.py   # tạo data/augmented/augmented.csv
+python src/preprocess.py     # tạo data/processed/data.pkl + vocab.pkl
+```
 
-*   **Nếu có GPU NVIDIA (Nên dùng):**
-    ```powershell
-    python src/train_gpu.py
-    ```
-*   **Nếu chỉ có CPU:**
-    ```powershell
-    python src/train.py
-    ```
+### Bước 4 – Huấn luyện
 
-### 4. Chat với Bot
-Sau khi huấn luyện kết thúc, chạy script sau để bắt đầu trò chuyện:
+```powershell
+# GPU (khuyên dùng) – train cả 3 mô hình, tự chọn best
+python src/train_gpu.py
+
+# CPU only
+python src/train.py
+```
+
+Sau khi train xong:
+- `models/all/` chứa 3 file: `model_small.pt`, `model_medium.pt`, `model_large.pt`
+- `models/best/model.pt` là model tốt nhất (tự động copy)
+
+### Bước 5 – Chạy Web
+
+```powershell
+pip install fastapi uvicorn
+python api.py
+```
+
+Mở trình duyệt: [http://localhost:8000](http://localhost:8000)
+
+### Hoặc chat qua terminal
+
 ```powershell
 python chat.py
 ```
 
 ---
 
-## ⚙️ Thông số kỹ thuật (Hyperparameters)
-Mô hình hiện tại đang sử dụng cấu hình **"Efficient-Base"**:
-
-| Tham số | Giá trị | Ghi chú |
-| :--- | :--- | :--- |
-| **Layers** | 3 | Số lớp Transformer Block |
-| **Heads** | 8 | Số đầu Attention |
-| **D_Model** | 192 | Kích thước vector nhúng |
-| **Dropout** | 0.35 | Tỉ lệ loại bỏ (Chống Overfit) |
-| **Optimizer** | AdamW | Tốc độ học: 8e-4, Weight Decay: 0.1 |
-| **Scheduler** | Cosine | Giảm dần LR theo chu kỳ |
-| **Patience** | 10 Epochs | Tự động dừng nếu Loss không giảm |
-
----
-
 ## ⚠️ Lưu ý
-- File `output.csv` trong `data/raw/` cần định dạng: `Chủ đề;Câu hỏi;Câu trả lời`.
-- Nếu gặp lỗi bộ nhớ trên GPU (OOM), hãy giảm `BATCH_SIZE` trong file `train_gpu.py`.
+
+- File `output.csv` cần đúng 3 cột: `topic`, `question`, `answer`.
+- Nếu OOM trên GPU: giảm `BATCH_SIZE` trong `MODEL_CONFIGS["large"]` → thử `4`.
+- Model được lưu theo val_loss thấp nhất (best checkpoint).

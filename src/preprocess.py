@@ -2,15 +2,19 @@ import pandas as pd
 import re
 import pickle
 import os
+import sys
 from collections import Counter
+from sklearn.model_selection import train_test_split
 
-TRAIN_CSV = 'data/augmented/train.csv'
-VAL_CSV = 'data/augmented/val.csv'
-DATA_DIR = 'data/processed'
+sys.stdout.reconfigure(encoding='utf-8')
+
+INPUT_CSV  = 'data/augmented/augmented.csv'
+DATA_DIR   = 'data/processed'
 VOCAB_PATH = os.path.join(DATA_DIR, 'vocab.pkl')
-PROCESSED_DATA_PATH = os.path.join(DATA_DIR, 'data.pkl')
+DATA_PATH  = os.path.join(DATA_DIR, 'data.pkl')
 
-if not os.path.exists(DATA_DIR): os.makedirs(DATA_DIR)
+os.makedirs(DATA_DIR, exist_ok=True)
+
 
 def tokenize(text):
     text = str(text).lower()
@@ -18,57 +22,73 @@ def tokenize(text):
     text = re.sub(r'\s{2,}', ' ', text)
     return text.strip().split()
 
+
 def build_vocab(sentences, min_freq=1):
     counter = Counter()
-    for sentence in sentences: counter.update(sentence)
-    special_tokens = ['<pad>', '<sos>', '<eos>', '<unk>', '<sep>']
-    words = [word for word, freq in counter.items() if freq >= min_freq and word not in special_tokens]
-    vocab = special_tokens + words
-    return {word: i for i, word in enumerate(vocab)}, {i: word for i, word in enumerate(vocab)}
+    for s in sentences:
+        counter.update(s)
+    special = ['<pad>', '<sos>', '<eos>', '<unk>', '<sep>']
+    words = [w for w, f in counter.items() if f >= min_freq and w not in special]
+    vocab = special + words
+    w2i = {w: i for i, w in enumerate(vocab)}
+    i2w = {i: w for i, w in enumerate(vocab)}
+    return w2i, i2w
 
-def main():
-    if not os.path.exists(CSV_PATH): return
-    df = pd.read_csv(CSV_PATH, sep=';', header=None, names=['topic', 'question', 'answer'], encoding='utf-8-sig').dropna(subset=['question', 'answer'])
-    
-    tokenized_q = [tokenize(q) for q in df['question']]
-    tokenized_a = [tokenize(a) for a in df['answer']]
-    
-    indexed_data = []
-    for q, a in zip(tokenized_q, tokenized_a):
+
+def encode(df, word2idx):
+    seqs = []
+    for _, row in df.iterrows():
+        q = tokenize(row['question'])
+        a = tokenize(row['answer'])
         q_idx = [word2idx.get(w, word2idx['<unk>']) for w in q]
         a_idx = [word2idx.get(w, word2idx['<unk>']) for w in a]
-        indexed_data.append([word2idx['<sos>']] + q_idx + [word2idx['<sep>']] + a_idx + [word2idx['<eos>']])
-    return indexed_data
+        seqs.append(
+            [word2idx['<sos>']] + q_idx + [word2idx['<sep>']] + a_idx + [word2idx['<eos>']]
+        )
+    return seqs
+
 
 def main():
-    if not os.path.exists(TRAIN_CSV) or not os.path.exists(VAL_CSV):
-        print("CSV files not found. Run augment_data.py first.")
+    if not os.path.exists(INPUT_CSV):
+        print(f"Không tìm thấy {INPUT_CSV}. Hãy chạy augment_data.py trước.")
         return
-        
-    train_df = pd.read_csv(TRAIN_CSV, header=0, names=['topic', 'question', 'answer']).dropna(subset=['question', 'answer'])
-    val_df = pd.read_csv(VAL_CSV, header=0, names=['topic', 'question', 'answer']).dropna(subset=['question', 'answer'])
-    
-    # Build vocab using ALL data (train + val)
+
+    df = pd.read_csv(INPUT_CSV, sep=';', header=None,
+                     names=['topic', 'question', 'answer'],
+                     encoding='utf-8-sig').dropna(subset=['question', 'answer'])
+
+    print(f"Tổng mẫu: {len(df)}")
+
     all_text = []
-    for q, a in zip(train_df['question'], train_df['answer']):
-        all_text.append(tokenize(q))
-        all_text.append(tokenize(a))
-    for q, a in zip(val_df['question'], val_df['answer']):
-        all_text.append(tokenize(q))
-        all_text.append(tokenize(a))
-        
+    for _, row in df.iterrows():
+        all_text.append(tokenize(row['question']))
+        all_text.append(tokenize(row['answer']))
+
     word2idx, idx2word = build_vocab(all_text)
-    with open(VOCAB_PATH, 'wb') as f: pickle.dump({'word2idx': word2idx, 'idx2word': idx2word}, f)
+    with open(VOCAB_PATH, 'wb') as f:
+        pickle.dump({'word2idx': word2idx, 'idx2word': idx2word}, f)
+    print(f"Vocab size: {len(word2idx)}")
 
-    train_indexed = process_df(train_df, word2idx)
-    val_indexed = process_df(val_df, word2idx)
+    train_df, val_df = train_test_split(
+        df, test_size=0.15, stratify=df['topic'], random_state=42
+    )
+    train_df = train_df.reset_index(drop=True)
+    val_df   = val_df.reset_index(drop=True)
 
-    with open(PROCESSED_DATA_PATH, 'wb') as f:
+    train_seqs = encode(train_df, word2idx)
+    val_seqs   = encode(val_df, word2idx)
+
+    with open(DATA_PATH, 'wb') as f:
         pickle.dump({
-            'train': {'sequences': train_indexed, 'topics': train_df['topic'].tolist()},
-            'val': {'sequences': val_indexed, 'topics': val_df['topic'].tolist()}
+            'sequences': train_seqs + val_seqs,
+            'topics':    train_df['topic'].tolist() + val_df['topic'].tolist(),
+            'train': {'sequences': train_seqs, 'topics': train_df['topic'].tolist()},
+            'val':   {'sequences': val_seqs,   'topics': val_df['topic'].tolist()},
         }, f)
-    print(f"Processed {len(train_indexed)} train and {len(val_indexed)} val samples.")
+
+    print(f"Train: {len(train_seqs)} | Val: {len(val_seqs)}")
+    print(f"Đã lưu: {DATA_PATH} và {VOCAB_PATH}")
+
 
 if __name__ == "__main__":
     main()
